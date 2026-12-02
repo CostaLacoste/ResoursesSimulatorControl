@@ -1,122 +1,92 @@
-﻿using System;
+using ResManSim.Domain;
+using ResManSim.Simulation;
 
 namespace ResManSim;
 
-struct ResourceBundle
+internal static class Program
 {
-    public int Wood { get; }
-    public int Stone { get; }
-    public int Food { get; }
-
-    public ResourceBundle(int wood, int stone, int food)
+    private static void Main()
     {
-        Wood = wood;
-        Stone = stone;
-        Food = food;
+        var simulation = new SimulationState(
+            new ResourceBundle(wood: 20, stone: 10, food: 10),
+            new Building[]
+            {
+                new LumberMill("Лесопилка"),
+                new Mine("Шахта"),
+                new Farm("Ферма")
+            });
+
+        Console.WriteLine("Симулятор управления ресурсами");
+        Console.WriteLine("Развивайте здания и следите за запасами.\n");
+
+        while (true)
+        {
+            ShowStatus(simulation);
+            Console.WriteLine("1 — завершить день");
+            Console.WriteLine("2 — улучшить здание");
+            Console.WriteLine("0 — выйти");
+            Console.Write("Выберите действие: ");
+
+            string? command = Console.ReadLine();
+            Console.WriteLine();
+
+            switch (command)
+            {
+                case "1":
+                    ResourceBundle produced = simulation.AdvanceDay();
+                    Console.WriteLine($"Здания произвели: {produced}\n");
+                    break;
+                case "2":
+                    UpgradeBuilding(simulation);
+                    break;
+                case "0":
+                case null:
+                    Console.WriteLine("Симуляция завершена.");
+                    return;
+                default:
+                    Console.WriteLine("Неизвестная команда.\n");
+                    break;
+            }
+        }
     }
 
-    // Возвращает новый набор ресурсов, не изменяя исходные значения
-    public ResourceBundle Add(ResourceBundle other)
+    private static void ShowStatus(SimulationState simulation)
     {
-        return new ResourceBundle(
-            Wood + other.Wood,
-            Stone + other.Stone,
-            Food + other.Food
-        );
+        Console.WriteLine($"День: {simulation.ElapsedDays}");
+        Console.WriteLine($"Склад: {simulation.Warehouse}");
+        Console.WriteLine("Здания:");
+
+        for (int i = 0; i < simulation.Buildings.Count; i++)
+        {
+            Building building = simulation.Buildings[i];
+            Console.WriteLine(
+                $"  {i + 1}. {building.Name}, уровень {building.Level}; " +
+                $"производство: {building.Produce()}; улучшение: {building.GetUpgradeCost()}");
+        }
+
+        Console.WriteLine();
     }
 
-    public override string ToString()
+    private static void UpgradeBuilding(SimulationState simulation)
     {
-        return $"Дерево: {Wood}, Камень: {Stone}, Еда: {Food}";
-    }
-}
+        Console.Write("Номер здания: ");
+        string? input = Console.ReadLine();
 
-interface IUpgradable
-{
-    int Level { get; }
-    ResourceBundle GetUpgradeCost();
-    void Upgrade();
-}
+        if (!int.TryParse(input, out int number) || number < 1 || number > simulation.Buildings.Count)
+        {
+            Console.WriteLine("Здание с таким номером не найдено.\n");
+            return;
+        }
 
-abstract class Building : IUpgradable
-{
-    public string Name { get; protected set; }
+        Building building = simulation.Buildings[number - 1];
+        ResourceBundle cost = building.GetUpgradeCost();
 
-    private int level;
+        if (!simulation.TryUpgrade(building))
+        {
+            Console.WriteLine($"Не хватает ресурсов. Требуется: {cost}\n");
+            return;
+        }
 
-    public int Level
-    {
-        get => level;
-        protected set => level = Math.Max(1, value); // Уровень не ниже 1
-    }
-
-    protected Building(string name, int initialLevel = 1)
-    {
-        Name = name;
-        Level = initialLevel;
-    }
-
-    // Каждое здание само определяет, сколько и каких ресурсов добывать
-    public abstract ResourceBundle Produce();
-
-    public abstract ResourceBundle GetUpgradeCost();
-
-    public virtual void Upgrade()
-    {
-        Level++;
-    }
-}
-
-class Farm : Building
-{
-    public Farm(string name, int initialLevel = 1) : base(name, initialLevel)
-    {
-    }
-
-    public override ResourceBundle Produce()
-    {
-        // Ферма производит еду (Food) пропорционально текущему уровню
-        return new ResourceBundle(wood: 0, stone: 0, food: Level * 5);
-    }
-
-    public override ResourceBundle GetUpgradeCost()
-    {
-        // Стоимость улучшения фермы зависит от текущего уровня
-        return new ResourceBundle(wood: Level * 5, stone: Level * 3, food: 0);
-    }
-}
-
-class Mine : Building
-{
-    public Mine(string name, int initialLevel = 1) : base(name, initialLevel)
-    {
-    }
-
-    public override ResourceBundle Produce()
-    {
-        // Шахта производит камень (Stone) пропорционально текущему уровню
-        return new ResourceBundle(wood: 0, stone: Level * 4, food: 0);
-    }
-
-    public override ResourceBundle GetUpgradeCost()
-    {
-        // Стоимость улучшения шахты зависит от текущего уровня
-        return new ResourceBundle(wood: Level * 6, stone: 0, food: Level * 2);
-    }
-}
-
-class Program
-{
-    static void Main()
-    {
-        ResourceBundle startResources = new ResourceBundle(10, 5, 5);
-        ResourceBundle dailyIncome = new ResourceBundle(3, 2, 4);
-        ResourceBundle total = startResources.Add(dailyIncome);
-        Farm farm = new Farm("Scout", 1);
-        Mine mine = new Mine("Well", 1);
-
-        Console.WriteLine($"Стартовый склад: {startResources}");
-        Console.WriteLine($"Прирост за день: {dailyIncome}");
-        Console.WriteLine($"Итого на складе: {total}");
+        Console.WriteLine($"{building.Name} улучшено до уровня {building.Level}. Списано: {cost}\n");
     }
 }
